@@ -10,6 +10,7 @@ import {
   Check,
   Contact,
   Upload,
+  Lock,
 } from 'lucide-react';
 import {
   isContactPickerSupported,
@@ -111,15 +112,20 @@ export default function SafeWordVault({
           <div className="flex items-start gap-3">
             <KeyRound className="mt-0.5 h-6 w-6 shrink-0 text-indigo-700" />
             <div>
-              <h2 className="text-lg font-extrabold text-indigo-950">
-                Family Safe-Word Vault
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-extrabold text-indigo-950">
+                  Family Safe-Word Vault
+                </h2>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  <Lock className="h-3 w-3" />
+                  AES-256 Encrypted Locally
+                </span>
+              </div>
               <p className="mt-1 max-w-xl text-sm text-indigo-900">
                 AI can clone a loved one&apos;s voice from just 5 seconds of
                 social media audio—but it{' '}
                 <strong>cannot guess a secret safe-word</strong>. Set a simple
-                word with your parents and children. Saved privately in your
-                browser.
+                word with your parents and children. Encrypted on your device.
               </p>
             </div>
           </div>

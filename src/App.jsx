@@ -20,6 +20,7 @@ import {
 import { analyzeTranscript, analyzeWithGemini } from './utils/scamAnalyzer';
 import { analyzeAudioFile } from './utils/audioAnalyzer';
 import { findMatchingContact, normalizePhone } from './utils/contactHelper';
+import { loadEncryptedVault, saveEncryptedVault } from './utils/vaultCrypto';
 import {
   isSpeechSynthesisSupported,
   speakText,
@@ -46,16 +47,10 @@ export default function App() {
   const [audioReport, setAudioReport] = useState(null);
   const [audioError, setAudioError] = useState('');
 
-  const [contacts, setContacts] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_CONTACTS_KEY);
-      return saved ? JSON.parse(saved) : DEFAULT_TRUSTED_CONTACTS;
-    } catch {
-      return DEFAULT_TRUSTED_CONTACTS;
-    }
-  });
+  const [contacts, setContacts] = useState(DEFAULT_TRUSTED_CONTACTS);
+  const [vaultHydrated, setVaultHydrated] = useState(false);
   const [selectedContactId, setSelectedContactId] = useState(
-    () => contacts[0]?.id || ''
+    DEFAULT_TRUSTED_CONTACTS[0]?.id || ''
   );
 
   const [apiKey, setApiKey] = useState(
@@ -89,12 +84,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_CONTACTS_KEY, JSON.stringify(contacts));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [contacts]);
+    let active = true;
+    loadEncryptedVault(STORAGE_CONTACTS_KEY, DEFAULT_TRUSTED_CONTACTS)
+      .then((loaded) => {
+        if (!active) return;
+        setContacts(loaded);
+        if (loaded[0]?.id) {
+          setSelectedContactId((prev) => prev || loaded[0].id);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setVaultHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!vaultHydrated) return;
+    saveEncryptedVault(STORAGE_CONTACTS_KEY, contacts).catch(() => {});
+  }, [contacts, vaultHydrated]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_SENIOR_KEY, String(seniorMode));
