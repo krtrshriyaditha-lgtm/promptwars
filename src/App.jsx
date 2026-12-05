@@ -14,9 +14,12 @@ import {
   PhoneIncoming,
   MessageSquareWarning,
   Download,
+  UserX,
+  UserCheck,
 } from 'lucide-react';
 import { analyzeTranscript, analyzeWithGemini } from './utils/scamAnalyzer';
 import { analyzeAudioFile } from './utils/audioAnalyzer';
+import { findMatchingContact, normalizePhone } from './utils/contactHelper';
 import {
   isSpeechSynthesisSupported,
   speakText,
@@ -36,6 +39,7 @@ const STORAGE_SENIOR_KEY = 'kinshield_senior_mode';
 export default function App() {
   // 'stage1' | 'stage2' | 'vault'
   const [activeTab, setActiveTab] = useState('stage2');
+  const [callerNumber, setCallerNumber] = useState('');
   const [transcript, setTranscript] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [speechError, setSpeechError] = useState('');
@@ -96,9 +100,21 @@ export default function App() {
     localStorage.setItem(STORAGE_SENIOR_KEY, String(seniorMode));
   }, [seniorMode]);
 
+  const matchedCallerContact = useMemo(
+    () => findMatchingContact(callerNumber, contacts),
+    [callerNumber, contacts]
+  );
+  const hasCallerNumber = callerNumber.replace(/\D/g, '').length >= 6;
+  const isStrangerCaller = hasCallerNumber && !matchedCallerContact;
+
   const analysis = useMemo(
-    () => analyzeTranscript(transcript, audioReport),
-    [transcript, audioReport]
+    () =>
+      analyzeTranscript(transcript, audioReport, {
+        isStranger: isStrangerCaller,
+        callerNumber,
+        matchedContact: matchedCallerContact,
+      }),
+    [transcript, audioReport, isStrangerCaller, callerNumber, matchedCallerContact]
   );
 
   const handleInstallPwa = async () => {
@@ -245,6 +261,19 @@ export default function App() {
     if (!selectedContactId) setSelectedContactId(newContact.id);
   };
 
+  const handleImportContacts = (imported) => {
+    setContacts((prev) => {
+      const existingPhones = new Set(
+        prev.map((c) => normalizePhone(c.phone)).filter(Boolean)
+      );
+      const fresh = imported.filter((c) => {
+        const norm = normalizePhone(c.phone);
+        return !norm || !existingPhones.has(norm);
+      });
+      return [...prev, ...fresh];
+    });
+  };
+
   const handleDeleteContact = (id) => {
     setContacts((prev) => prev.filter((c) => c.id !== id));
   };
@@ -263,6 +292,7 @@ export default function App() {
     const scenario = SCAM_SCENARIOS[0];
     setIncomingCallOpen(false);
     setActiveTab('stage2');
+    setCallerNumber('+91 98000 44120');
     handleSelectScenario(scenario);
     if (isSpeechSynthesisSupported()) {
       setPlayingScenarioId(scenario.id);
@@ -390,6 +420,7 @@ export default function App() {
           <SafeWordVault
             contacts={contacts}
             onAddContact={handleAddContact}
+            onImportContacts={handleImportContacts}
             onDeleteContact={handleDeleteContact}
           />
         ) : activeTab === 'stage1' ? (
@@ -486,6 +517,47 @@ export default function App() {
                     {audioError}
                   </p>
                 )}
+
+                {/* Caller Number / Stranger Check */}
+                <div className="mt-4">
+                  <label
+                    htmlFor="stage2-caller-number"
+                    className="text-xs font-bold uppercase tracking-wider text-slate-500"
+                  >
+                    Caller&apos;s Number (Checks Your Contacts)
+                  </label>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <input
+                      id="stage2-caller-number"
+                      type="tel"
+                      value={callerNumber}
+                      onChange={(e) => setCallerNumber(e.target.value)}
+                      placeholder="Optional: e.g. +91 98000 44120"
+                      className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
+                    />
+                    {hasCallerNumber && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold ${
+                          isStrangerCaller
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {isStrangerCaller ? (
+                          <>
+                            <UserX className="h-4 w-4" />
+                            STRANGER (Not in Contacts)
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck className="h-4 w-4" />
+                            Saved: {matchedCallerContact.name}
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </div>
 
                 {/* Transcript Textarea */}
                 <div className="mt-4">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   KeyRound,
   Plus,
@@ -8,15 +8,62 @@ import {
   Printer,
   Copy,
   Check,
+  Contact,
+  Upload,
 } from 'lucide-react';
+import {
+  isContactPickerSupported,
+  pickPhoneContacts,
+  parseVcfContacts,
+} from '../utils/contactHelper';
 
-export default function SafeWordVault({ contacts, onAddContact, onDeleteContact }) {
+export default function SafeWordVault({
+  contacts,
+  onAddContact,
+  onImportContacts,
+  onDeleteContact,
+}) {
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
   const [phone, setPhone] = useState('');
   const [safeWord, setSafeWord] = useState('');
   const [backupQuestion, setBackupQuestion] = useState('');
   const [copiedCard, setCopiedCard] = useState(false);
+  const [importStatus, setImportStatus] = useState('');
+  const vcfInputRef = useRef(null);
+
+  const handlePhoneContactImport = async () => {
+    setImportStatus('');
+    try {
+      const picked = await pickPhoneContacts();
+      if (picked.length > 0) {
+        onImportContacts?.(picked);
+        setImportStatus(
+          `Imported ${picked.length} contact(s) from your phone.`
+        );
+      }
+    } catch (err) {
+      setImportStatus(err.message);
+    }
+  };
+
+  const handleVcfUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportStatus('');
+    try {
+      const text = await file.text();
+      const parsed = parseVcfContacts(text);
+      if (parsed.length === 0) {
+        setImportStatus('No contacts found in that .vcf file.');
+        return;
+      }
+      onImportContacts?.(parsed);
+      setImportStatus(`Imported ${parsed.length} contact(s) from ${file.name}.`);
+    } catch {
+      setImportStatus('Could not read that .vcf file.');
+    }
+  };
 
   const handlePrintFridgeCard = () => {
     window.print();
@@ -80,6 +127,34 @@ export default function SafeWordVault({ contacts, onAddContact, onDeleteContact 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handlePhoneContactImport}
+              title={
+                isContactPickerSupported()
+                  ? 'Import from Android Phone Contacts'
+                  : 'Works on Android Chrome HTTPS; or use Import .vcf'
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
+            >
+              <Contact className="h-4 w-4 text-amber-400" />
+              Import Phone Contacts
+            </button>
+            <button
+              type="button"
+              onClick={() => vcfInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-900 transition hover:bg-indigo-100"
+            >
+              <Upload className="h-4 w-4" />
+              Import .vcf
+            </button>
+            <input
+              ref={vcfInputRef}
+              type="file"
+              accept=".vcf,text/vcard"
+              onChange={handleVcfUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
               onClick={handlePrintFridgeCard}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-800"
             >
@@ -105,6 +180,11 @@ export default function SafeWordVault({ contacts, onAddContact, onDeleteContact 
             </button>
           </div>
         </div>
+        {importStatus && (
+          <p className="mt-3 rounded-xl bg-white/90 px-3 py-2 text-xs font-semibold text-indigo-950">
+            {importStatus}
+          </p>
+        )}
       </div>
 
       {/* Printable Fridge Card (visible when printing, or previewable) */}
@@ -184,7 +264,9 @@ export default function SafeWordVault({ contacts, onAddContact, onDeleteContact 
                 <span className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
                   Secret Safe-Word:
                 </span>{' '}
-                <strong className="font-extrabold">{c.safeWord}</strong>
+                <strong className="font-extrabold">
+                  {c.safeWord || 'Not set yet (add one with family!)'}
+                </strong>
               </div>
               {c.backupQuestion && (
                 <p className="mt-2 text-xs text-slate-600">

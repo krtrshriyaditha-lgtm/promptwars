@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { analyzeTranscript } from '../utils/scamAnalyzer';
 import { analyzeAudioFile } from '../utils/audioAnalyzer';
+import { findMatchingContact } from '../utils/contactHelper';
 
 export default function StageOneTriage({
   contacts,
@@ -17,18 +18,26 @@ export default function StageOneTriage({
   onEscalateToStageTwo,
 }) {
   const [messageText, setMessageText] = useState('');
+  const [senderNumber, setSenderNumber] = useState('');
   const [unknownNumber, setUnknownNumber] = useState(true);
   const [avoidsVideo, setAvoidsVideo] = useState(false);
   const [audioReport, setAudioReport] = useState(null);
   const [audioError, setAudioError] = useState('');
   const fileInputRef = useRef(null);
 
-  const baseAnalysis = analyzeTranscript(messageText, audioReport);
-  const approachBonus =
-    (unknownNumber ? 18 : 0) + (avoidsVideo ? 22 : 0);
+  const matchedContact = findMatchingContact(senderNumber, contacts);
+  const hasNumber = senderNumber.replace(/\D/g, '').length >= 6;
+  const isStrangerNumber = hasNumber && !matchedContact;
+
+  const baseAnalysis = analyzeTranscript(messageText, audioReport, {
+    isStranger: isStrangerNumber || unknownNumber,
+    callerNumber: senderNumber || 'Unknown number',
+    matchedContact,
+  });
+  const approachBonus = avoidsVideo ? 22 : 0;
   const combinedScore = Math.min(
     100,
-    baseAnalysis.riskScore + (messageText.trim() || audioReport ? approachBonus : 0)
+    baseAnalysis.riskScore + (messageText.trim() || audioReport || isStrangerNumber ? approachBonus : 0)
   );
 
   const approachLevel =
@@ -68,6 +77,44 @@ export default function StageOneTriage({
         >
           Check it here <strong>before</strong> you call them back or reply.
         </p>
+
+        {/* Quick Caller Number Check against Contacts */}
+        <div className="mt-4">
+          <label
+            htmlFor="stage1-number"
+            className="block text-xs font-bold uppercase tracking-wider text-slate-500"
+          >
+            Sender / Caller Number (Stranger Check)
+          </label>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <input
+              id="stage1-number"
+              type="tel"
+              value={senderNumber}
+              onChange={(e) => {
+                setSenderNumber(e.target.value);
+                if (e.target.value.replace(/\D/g, '').length >= 6) {
+                  setUnknownNumber(!findMatchingContact(e.target.value, contacts));
+                }
+              }}
+              placeholder="Paste number e.g. +91 98000 44120"
+              className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
+            />
+            {hasNumber && (
+              <span
+                className={`rounded-xl px-3 py-2 text-xs font-extrabold ${
+                  isStrangerNumber
+                    ? 'bg-rose-100 text-rose-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                {isStrangerNumber
+                  ? 'STRANGER (Not in Contacts)'
+                  : `Saved: ${matchedContact.name}`}
+              </span>
+            )}
+          </div>
+        </div>
 
         {/* Quick 2-tap Approach Context */}
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2">

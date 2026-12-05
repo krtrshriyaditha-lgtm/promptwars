@@ -136,11 +136,23 @@ function collectMatches(text, patterns) {
   return Array.from(found);
 }
 
-export function analyzeTranscript(rawText, audioReport = null) {
+export function analyzeTranscript(rawText, audioReport = null, callerStatus = null) {
   const text = (rawText || '').trim();
   const signals = [];
   let totalScore = 0;
   const allMatchedPhrases = [];
+
+  if (callerStatus?.isStranger) {
+    totalScore += 25;
+    signals.push({
+      id: 'stranger_number',
+      category: 'Unknown / Stranger Number',
+      severity: 'high',
+      matchedPhrases: [callerStatus.callerNumber || 'Unlisted number'],
+      whyItMatters:
+        'This number is NOT in your saved contacts. Voice-clone scammers use unknown numbers and claim their phone is broken.',
+    });
+  }
 
   if (text.length > 0) {
     for (const rule of SIGNAL_RULES) {
@@ -196,7 +208,7 @@ export function analyzeTranscript(rawText, audioReport = null) {
     headline = 'Caution: Pressure or Emergency Signals Found';
     summary =
       'This has some warning signs of an impersonation scam. Slow down and ask your family safe-word before acting.';
-  } else if (text.length === 0 && !audioReport) {
+  } else if (text.length === 0 && !audioReport && !callerStatus?.isStranger) {
     headline = 'Ready to Check a Call or Message';
     summary =
       'Listen live, upload a voice note, or paste what the caller said to spot manipulation hooks.';
