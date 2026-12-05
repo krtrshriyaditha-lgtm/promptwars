@@ -1,0 +1,19 @@
+{
+  "name": "KinShield — Cloned Voice & Family Scam Shield",
+  "short_name": "KinShield",
+  "description": "Mobile-first AI shield for elderly parents and families to spot cloned-voice emergencies and pressure tactics before any money is lost.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f8fb",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

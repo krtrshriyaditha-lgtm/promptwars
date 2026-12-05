@@ -11,25 +11,31 @@ import {
   Sparkles,
   Play,
   Square,
+  PhoneIncoming,
+  MessageSquareWarning,
+  Download,
 } from 'lucide-react';
+import { analyzeTranscript, analyzeWithGemini } from './utils/scamAnalyzer';
+import { analyzeAudioFile } from './utils/audioAnalyzer';
 import {
   isSpeechSynthesisSupported,
   speakText,
   stopSpeaking,
 } from './utils/speechHelper';
-import { analyzeTranscript, analyzeWithGemini } from './utils/scamAnalyzer';
-import { analyzeAudioFile } from './utils/audioAnalyzer';
 import { SCAM_SCENARIOS, DEFAULT_TRUSTED_CONTACTS } from './data/scenarios';
 import InterventionPanel from './components/InterventionPanel';
 import SafeWordVault from './components/SafeWordVault';
 import SettingsModal from './components/SettingsModal';
+import StageOneTriage from './components/StageOneTriage';
+import IncomingCallModal from './components/IncomingCallModal';
 
 const STORAGE_CONTACTS_KEY = 'kinshield_contacts_v1';
 const STORAGE_API_KEY = 'kinshield_gemini_key';
 const STORAGE_SENIOR_KEY = 'kinshield_senior_mode';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('check'); // 'check' | 'vault'
+  // 'stage1' | 'stage2' | 'vault'
+  const [activeTab, setActiveTab] = useState('stage2');
   const [transcript, setTranscript] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [speechError, setSpeechError] = useState('');
@@ -61,8 +67,22 @@ export default function App() {
   const [geminiError, setGeminiError] = useState('');
   const [playingScenarioId, setPlayingScenarioId] = useState(null);
 
+  // PWA install prompt & Simulated Incoming Call
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [incomingCallOpen, setIncomingCallOpen] = useState(false);
+
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    return () =>
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+  }, []);
 
   useEffect(() => {
     try {
@@ -80,6 +100,13 @@ export default function App() {
     () => analyzeTranscript(transcript, audioReport),
     [transcript, audioReport]
   );
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  };
 
   const runGeminiCheck = async (textToAnalyze) => {
     if (!apiKey || !textToAnalyze.trim()) return;
@@ -203,6 +230,8 @@ export default function App() {
       recognitionRef.current?.stop();
       setIsListening(false);
     }
+    stopSpeaking();
+    setPlayingScenarioId(null);
     setTranscript('');
     setAudioReport(null);
     setAudioError('');
@@ -230,11 +259,27 @@ export default function App() {
     }
   };
 
+  const handleAnswerSimulatedCall = () => {
+    const scenario = SCAM_SCENARIOS[0];
+    setIncomingCallOpen(false);
+    setActiveTab('stage2');
+    handleSelectScenario(scenario);
+    if (isSpeechSynthesisSupported()) {
+      setPlayingScenarioId(scenario.id);
+      speakText(scenario.transcript, {
+        rate: 1.08,
+        pitch: 1.06,
+        onEnd: () => setPlayingScenarioId(null),
+        onError: () => setPlayingScenarioId(null),
+      });
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#f6f8fb] text-slate-900">
-      {/* Top Navigation */}
+    <div className="min-h-screen bg-[#f6f8fb] pb-24 text-slate-900 md:pb-8">
+      {/* Top App Bar */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-xs">
               <Shield className="h-6 w-6" />
@@ -243,29 +288,41 @@ export default function App() {
               <h1 className="text-lg font-extrabold leading-tight tracking-tight text-slate-900">
                 KinShield
               </h1>
-              <p className="text-xs font-medium text-slate-500">
-                Cloned Voice &amp; Family Emergency Scam Shield
+              <p className="text-[11px] font-medium text-slate-500">
+                Cloned Voice &amp; Panic Scam Shield
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <nav className="flex rounded-xl bg-slate-100 p-1">
+            {/* Desktop Navigation */}
+            <nav className="hidden rounded-xl bg-slate-100 p-1 md:flex">
               <button
                 type="button"
-                onClick={() => setActiveTab('check')}
-                className={`rounded-lg px-3 py-1.5 text-sm font-bold transition ${
-                  activeTab === 'check'
+                onClick={() => setActiveTab('stage1')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  activeTab === 'stage1'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Check a Call
+                01. New Message / Call
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('stage2')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  activeTab === 'stage2'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                02. Active Call Shield
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('vault')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                   activeTab === 'vault'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -278,39 +335,74 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setIncomingCallOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow-xs transition hover:bg-amber-300"
+            >
+              <PhoneIncoming className="h-3.5 w-3.5" />
+              Simulate Call
+            </button>
+
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallPwa}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-sky-700"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Install App
+              </button>
+            )}
+
+            <button
+              type="button"
               onClick={() => setSeniorMode((s) => !s)}
               title="Toggle Large Text for Elderly Parents"
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
                 seniorMode
                   ? 'border-sky-600 bg-sky-50 text-sky-900'
                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               <Type className="h-3.5 w-3.5" />
-              {seniorMode ? 'Large Text: ON' : 'Large Text'}
+              <span className="hidden sm:inline">
+                {seniorMode ? 'Large Text: ON' : 'Large Text'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open Settings"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
               <Settings className="h-3.5 w-3.5" />
-              {apiKey ? 'Gemini Connected' : 'Settings'}
+              <span className="hidden sm:inline">
+                {apiKey ? 'Gemini ON' : 'Settings'}
+              </span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
         {activeTab === 'vault' ? (
           <SafeWordVault
             contacts={contacts}
             onAddContact={handleAddContact}
             onDeleteContact={handleDeleteContact}
           />
+        ) : activeTab === 'stage1' ? (
+          <div className="mx-auto max-w-3xl">
+            <StageOneTriage
+              contacts={contacts}
+              seniorMode={seniorMode}
+              onEscalateToStageTwo={(msg) => {
+                if (msg) setTranscript(msg);
+                setActiveTab('stage2');
+              }}
+            />
+          </div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Left Column: Calm In-the-Moment Input */}
@@ -319,22 +411,22 @@ export default function App() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
-                      Stage 02: Stop &ldquo;The Hook&rdquo;
+                      Stage 02: Active Call Shield
                     </span>
                     <h2
                       className={`mt-2 font-extrabold tracking-tight text-slate-900 ${
                         seniorMode ? 'text-2xl' : 'text-xl'
                       }`}
                     >
-                      Getting a scary emergency call?
+                      On a scary emergency call right now?
                     </h2>
                     <p
                       className={`mt-1 text-slate-600 ${
                         seniorMode ? 'text-base' : 'text-sm'
                       }`}
                     >
-                      Put it on speaker and listen live, upload a voice note, or
-                      paste what they said.
+                      Put the call on speaker and listen live, upload a voice
+                      note, or paste what they said.
                     </p>
                   </div>
                 </div>
@@ -533,6 +625,50 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* Mobile Bottom App Navigation Bar */}
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-slate-200 bg-white/95 backdrop-blur-xs md:hidden">
+        <button
+          type="button"
+          onClick={() => setActiveTab('stage1')}
+          className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-bold ${
+            activeTab === 'stage1' ? 'text-sky-700' : 'text-slate-500'
+          }`}
+        >
+          <MessageSquareWarning className="h-5 w-5" />
+          <span>01. Approach</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('stage2')}
+          className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-bold ${
+            activeTab === 'stage2' ? 'text-rose-700' : 'text-slate-500'
+          }`}
+        >
+          <Mic className="h-5 w-5" />
+          <span>02. Call Shield</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('vault')}
+          className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-bold ${
+            activeTab === 'vault' ? 'text-indigo-700' : 'text-slate-500'
+          }`}
+        >
+          <KeyRound className="h-5 w-5" />
+          <span>Safe-Words</span>
+        </button>
+      </nav>
+
+      <IncomingCallModal
+        isOpen={incomingCallOpen}
+        scenario={SCAM_SCENARIOS[0]}
+        onAnswerWithShield={handleAnswerSimulatedCall}
+        onDeclineAndVerify={() => {
+          setIncomingCallOpen(false);
+          setActiveTab('vault');
+        }}
+      />
 
       <SettingsModal
         isOpen={settingsOpen}
