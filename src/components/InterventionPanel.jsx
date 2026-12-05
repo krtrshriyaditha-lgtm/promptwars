@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -10,7 +10,15 @@ import {
   Check,
   Sparkles,
   Volume2,
+  VolumeX,
+  Timer,
+  Share2,
 } from 'lucide-react';
+import {
+  isSpeechSynthesisSupported,
+  speakText,
+  stopSpeaking,
+} from '../utils/speechHelper';
 
 function highlightText(text, phrases) {
   if (!text || !phrases || phrases.length === 0) return text;
@@ -51,6 +59,10 @@ export default function InterventionPanel({
   seniorMode,
 }) {
   const [copied1930, setCopied1930] = useState(false);
+  const [copiedAlert, setCopiedAlert] = useState(false);
+  const [isSpeakingGuide, setIsSpeakingGuide] = useState(false);
+  const [cooldownLeft, setCooldownLeft] = useState(60);
+  const [cooldownActive, setCooldownActive] = useState(false);
 
   const selectedContact =
     contacts.find((c) => c.id === selectedContactId) || contacts[0] || null;
@@ -58,6 +70,65 @@ export default function InterventionPanel({
   const isHigh = analysis.riskLevel === 'high';
   const isMedium = analysis.riskLevel === 'medium';
   const isEmpty = !transcript.trim() && !audioReport;
+
+  // Start/reset 60-second cool-down timer whenever a medium/high risk verdict appears
+  useEffect(() => {
+    if (isHigh || isMedium) {
+      setCooldownLeft(60);
+      setCooldownActive(true);
+    } else {
+      setCooldownActive(false);
+    }
+  }, [isHigh, isMedium, transcript]);
+
+  useEffect(() => {
+    if (!cooldownActive || cooldownLeft <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownLeft((prev) => {
+        if (prev <= 1) {
+          setCooldownActive(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownActive, cooldownLeft]);
+
+  useEffect(() => {
+    return () => stopSpeaking();
+  }, []);
+
+  const handleToggleGuideSpeech = () => {
+    if (isSpeakingGuide) {
+      stopSpeaking();
+      setIsSpeakingGuide(false);
+      return;
+    }
+    const safeWordText = selectedContact
+      ? `Ask them for your family safe-word: ${selectedContact.safeWord}.`
+      : 'Ask a personal question only your real family member knows.';
+    const script = `${analysis.headline}. Stop and take one breath. Do not open any payment app right now. Hang up or put them on hold. ${safeWordText} You can say: ${analysis.whatToSay}`;
+    setIsSpeakingGuide(true);
+    speakText(script, {
+      rate: 0.92,
+      pitch: 1.0,
+      onEnd: () => setIsSpeakingGuide(false),
+      onError: () => setIsSpeakingGuide(false),
+    });
+  };
+
+  const familyAlertMessage = `KinShield Scam Alert: I just received a suspicious emergency call${
+    selectedContact ? ` claiming to be ${selectedContact.name}` : ''
+  }. KinShield flagged it (Risk Score: ${analysis.riskScore}/100). I am not sending any money—calling you directly to verify.`;
+
+  const whatsappAlertUrl = `https://wa.me/?text=${encodeURIComponent(familyAlertMessage)}`;
+
+  const copyFamilyAlert = () => {
+    navigator.clipboard?.writeText(familyAlertMessage);
+    setCopiedAlert(true);
+    setTimeout(() => setCopiedAlert(false), 2000);
+  };
 
   const copyHelpline = () => {
     navigator.clipboard?.writeText('1930');
@@ -156,7 +227,85 @@ export default function InterventionPanel({
               </h2>
             </div>
           </div>
+
+          {isSpeechSynthesisSupported() && (
+            <button
+              type="button"
+              onClick={handleToggleGuideSpeech}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition ${
+                isSpeakingGuide
+                  ? 'bg-slate-900 text-amber-300'
+                  : 'bg-white text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              {isSpeakingGuide ? (
+                <>
+                  <VolumeX className="h-4 w-4" />
+                  Stop Voice Guide
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-4 w-4 text-sky-700" />
+                  Speak Instructions to Me
+                </>
+              )}
+            </button>
+          )}
         </div>
+
+        {/* 60-Second Cool-Down Lock Timer */}
+        {(isHigh || isMedium) && (
+          <div
+            className={`mt-4 rounded-xl border p-3.5 ${
+              cooldownLeft > 0
+                ? 'border-amber-300 bg-amber-100/80 text-amber-950'
+                : 'border-emerald-300 bg-emerald-100/80 text-emerald-950'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Timer className="h-5 w-5 shrink-0" />
+                <div>
+                  <p className="text-xs font-extrabold uppercase tracking-wider">
+                    {cooldownLeft > 0
+                      ? '60-Second Panic Cool-Down Active'
+                      : 'Cool-Down Complete — You Are in Control'}
+                  </p>
+                  <p className="text-xs font-medium">
+                    {cooldownLeft > 0
+                      ? 'Do NOT open GPay, PhonePe, Paytm, or any UPI app until this timer hits zero.'
+                      : 'Take a breath and call your family member on their saved number.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-lg bg-white/90 px-3 py-1 font-mono text-base font-extrabold text-slate-900">
+                  00:{String(cooldownLeft).padStart(2, '0')}
+                </span>
+                {cooldownLeft === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCooldownLeft(60);
+                      setCooldownActive(true);
+                    }}
+                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white"
+                  >
+                    Restart
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/70">
+              <div
+                className={`h-full transition-all duration-1000 ${
+                  cooldownLeft > 0 ? 'bg-amber-600' : 'bg-emerald-600'
+                }`}
+                style={{ width: `${((60 - cooldownLeft) / 60) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         <p
           className={`mt-3 leading-relaxed ${
@@ -270,6 +419,42 @@ export default function InterventionPanel({
                     <span>{analysis.whatToSay}</span>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            {/* 1-Tap Break the Isolation: Alert Family on WhatsApp */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+              <span className="text-xs font-semibold text-slate-600">
+                Scammers say &ldquo;don&apos;t tell anyone.&rdquo; Break the
+                isolation:
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={whatsappAlertUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Alert Family on WhatsApp
+                </a>
+                <button
+                  type="button"
+                  onClick={copyFamilyAlert}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {copiedAlert ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Alert
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>

@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { KeyRound, Plus, Trash2, Phone, ShieldCheck } from 'lucide-react';
+import {
+  KeyRound,
+  Plus,
+  Trash2,
+  Phone,
+  ShieldCheck,
+  Printer,
+  Copy,
+  Check,
+} from 'lucide-react';
 
 export default function SafeWordVault({ contacts, onAddContact, onDeleteContact }) {
   const [name, setName] = useState('');
@@ -7,6 +16,28 @@ export default function SafeWordVault({ contacts, onAddContact, onDeleteContact 
   const [phone, setPhone] = useState('');
   const [safeWord, setSafeWord] = useState('');
   const [backupQuestion, setBackupQuestion] = useState('');
+  const [copiedCard, setCopiedCard] = useState(false);
+
+  const handlePrintFridgeCard = () => {
+    window.print();
+  };
+
+  const handleCopySetup = () => {
+    const lines = [
+      'KinShield Family Safe-Word Card',
+      'If someone calls claiming an emergency and asks for money:',
+      '1. Hang up or put them on hold.',
+      '2. Ask for our secret safe-word:',
+      ...contacts.map(
+        (c) =>
+          `- ${c.name} (${c.relation}): Safe-Word "${c.safeWord}"${c.phone ? ` | Real Number: ${c.phone}` : ''}`
+      ),
+      '3. India Cybercrime Helpline: 1930 (cybercrime.gov.in)',
+    ];
+    navigator.clipboard?.writeText(lines.join('\n'));
+    setCopiedCard(true);
+    setTimeout(() => setCopiedCard(false), 2000);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -28,24 +59,91 @@ export default function SafeWordVault({ contacts, onAddContact, onDeleteContact 
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-5">
-        <div className="flex items-start gap-3">
-          <KeyRound className="mt-0.5 h-6 w-6 shrink-0 text-indigo-700" />
-          <div>
-            <h2 className="text-lg font-extrabold text-indigo-950">
-              Family Safe-Word Vault
-            </h2>
-            <p className="mt-1 text-sm text-indigo-900">
-              AI can clone a loved one&apos;s voice from just 5 seconds of social
-              media audio—but it <strong>cannot guess a secret safe-word</strong>.
-              Set a simple word with your parents and children. Saved privately in
-              your browser.
-            </p>
+      <div className="no-print rounded-2xl border border-indigo-200 bg-indigo-50 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <KeyRound className="mt-0.5 h-6 w-6 shrink-0 text-indigo-700" />
+            <div>
+              <h2 className="text-lg font-extrabold text-indigo-950">
+                Family Safe-Word Vault
+              </h2>
+              <p className="mt-1 max-w-xl text-sm text-indigo-900">
+                AI can clone a loved one&apos;s voice from just 5 seconds of
+                social media audio—but it{' '}
+                <strong>cannot guess a secret safe-word</strong>. Set a simple
+                word with your parents and children. Saved privately in your
+                browser.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrintFridgeCard}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-800"
+            >
+              <Printer className="h-4 w-4" />
+              Print Fridge Card
+            </button>
+            <button
+              type="button"
+              onClick={handleCopySetup}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3.5 py-2 text-xs font-bold text-indigo-900 transition hover:bg-indigo-100"
+            >
+              {copiedCard ? (
+                <>
+                  <Check className="h-4 w-4 text-emerald-600" />
+                  Copied Card
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  Copy for WhatsApp
+                </>
+              )}
+            </button>
           </div>
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      {/* Printable Fridge Card (visible when printing, or previewable) */}
+      <div className="hidden rounded-2xl border-2 border-slate-900 bg-white p-6 print:block">
+        <h2 className="text-xl font-extrabold text-slate-900">
+          KinShield — Family Emergency Safe-Word Card
+        </h2>
+        <p className="mt-1 text-sm text-slate-700">
+          If someone calls with an urgent accident, arrest, or hospital story
+          and asks for money: <strong>HANG UP</strong>, then verify using the
+          secret safe-word below.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {contacts.map((c) => (
+            <div
+              key={c.id}
+              className="rounded-xl border border-slate-300 p-3 text-sm"
+            >
+              <p className="font-bold text-slate-900">
+                {c.name} ({c.relation})
+              </p>
+              {c.phone && <p className="text-slate-700">Phone: {c.phone}</p>}
+              <p className="mt-1 font-bold text-slate-900">
+                Safe-Word: {c.safeWord}
+              </p>
+              {c.backupQuestion && (
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Backup: {c.backupQuestion}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 border-t border-slate-200 pt-3 text-xs font-bold text-slate-800">
+          India National Cybercrime Helpline: 1930 | https://cybercrime.gov.in
+        </p>
+      </div>
+
+      <div className="no-print grid gap-6 md:grid-cols-2">
         {/* Existing Contacts */}
         <div className="space-y-3">
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">

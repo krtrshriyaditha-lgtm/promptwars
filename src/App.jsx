@@ -9,7 +9,14 @@ import {
   RotateCcw,
   Type,
   Sparkles,
+  Play,
+  Square,
 } from 'lucide-react';
+import {
+  isSpeechSynthesisSupported,
+  speakText,
+  stopSpeaking,
+} from './utils/speechHelper';
 import { analyzeTranscript, analyzeWithGemini } from './utils/scamAnalyzer';
 import { analyzeAudioFile } from './utils/audioAnalyzer';
 import { SCAM_SCENARIOS, DEFAULT_TRUSTED_CONTACTS } from './data/scenarios';
@@ -52,6 +59,7 @@ export default function App() {
   const [geminiResult, setGeminiResult] = useState(null);
   const [geminiLoading, setGeminiLoading] = useState(false);
   const [geminiError, setGeminiError] = useState('');
+  const [playingScenarioId, setPlayingScenarioId] = useState(null);
 
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -162,6 +170,8 @@ export default function App() {
       recognitionRef.current?.stop();
       setIsListening(false);
     }
+    stopSpeaking();
+    setPlayingScenarioId(null);
     setAudioReport(null);
     setAudioError('');
     setGeminiResult(null);
@@ -169,6 +179,23 @@ export default function App() {
     if (apiKey) {
       runGeminiCheck(scenario.transcript);
     }
+  };
+
+  const handlePlayScenarioAudio = (e, scenario) => {
+    e.stopPropagation();
+    if (playingScenarioId === scenario.id) {
+      stopSpeaking();
+      setPlayingScenarioId(null);
+      return;
+    }
+    handleSelectScenario(scenario);
+    setPlayingScenarioId(scenario.id);
+    speakText(scenario.transcript, {
+      rate: scenario.badge === 'Safe Example' ? 1.0 : 1.08,
+      pitch: scenario.badge === 'Safe Example' ? 1.0 : 1.06,
+      onEnd: () => setPlayingScenarioId(null),
+      onError: () => setPlayingScenarioId(null),
+    });
   };
 
   const handleClear = () => {
@@ -206,7 +233,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#f6f8fb] text-slate-900">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-xs">
@@ -423,27 +450,66 @@ export default function App() {
                     Try a Realistic Scam Scenario (1-Click Test)
                   </p>
                   <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                    {SCAM_SCENARIOS.map((sc) => (
-                      <button
-                        key={sc.id}
-                        type="button"
-                        onClick={() => handleSelectScenario(sc)}
-                        className="flex flex-col items-start rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-left transition hover:border-slate-300 hover:bg-slate-100"
-                      >
-                        <span className="text-xs font-bold text-slate-900">
-                          {sc.label}
-                        </span>
-                        <span
-                          className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            sc.badge === 'Safe Example'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
+                    {SCAM_SCENARIOS.map((sc) => {
+                      const isPlaying = playingScenarioId === sc.id;
+                      return (
+                        <div
+                          key={sc.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => handleSelectScenario(sc)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleSelectScenario(sc);
+                            }
+                          }}
+                          className="flex cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-left transition hover:border-slate-300 hover:bg-slate-100"
                         >
-                          {sc.badge}
-                        </span>
-                      </button>
-                    ))}
+                          <div>
+                            <span className="text-xs font-bold text-slate-900">
+                              {sc.label}
+                            </span>
+                            <div className="mt-1.5 flex items-center justify-between gap-2">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  sc.badge === 'Safe Example'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {sc.badge}
+                              </span>
+                              {isSpeechSynthesisSupported() && (
+                                <button
+                                  type="button"
+                                  onClick={(e) =>
+                                    handlePlayScenarioAudio(e, sc)
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                                    isPlaying
+                                      ? 'bg-rose-600 text-white'
+                                      : 'bg-white text-slate-700 shadow-xs hover:bg-slate-200'
+                                  }`}
+                                >
+                                  {isPlaying ? (
+                                    <>
+                                      <Square className="h-3 w-3 fill-current" />
+                                      Stop
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Play className="h-3 w-3 fill-current" />
+                                      Play Call
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

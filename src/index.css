@@ -27,3 +27,15 @@
 .animate-gentle-pulse {
   animation: gentle-pulse 2.4s ease-in-out infinite;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
