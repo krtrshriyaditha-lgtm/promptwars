@@ -381,6 +381,17 @@ export default function SafeWordVault({
                         {c.voiceSample ? 'Re-record' : 'Record Voice'}
                       </button>
                     )}
+                    {c.voiceSample?.dataUrl && !isRecordingThis && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateContactVoice?.(c.id, null)}
+                        aria-label={`Delete ${c.name}'s recorded voice`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Delete Voice
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => voiceUploadRefs.current[c.id]?.click()}
