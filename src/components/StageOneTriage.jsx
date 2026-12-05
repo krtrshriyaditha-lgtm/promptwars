@@ -59,19 +59,19 @@ export default function StageOneTriage({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <span className="inline-block rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-sky-900">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <span className="inline-block rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-sky-900 dark:bg-sky-900/50 dark:text-sky-200">
           Stage 01: The Approach
         </span>
         <h2
-          className={`mt-2 font-extrabold tracking-tight text-slate-900 ${
+          className={`mt-2 font-extrabold tracking-tight text-slate-900 dark:text-white ${
             seniorMode ? 'text-2xl' : 'text-xl'
           }`}
         >
           Just got a suspicious WhatsApp message, voice note, or unknown call?
         </h2>
         <p
-          className={`mt-1 text-slate-600 ${
+          className={`mt-1 text-slate-600 dark:text-slate-300 ${
             seniorMode ? 'text-base' : 'text-sm'
           }`}
         >
@@ -98,7 +98,7 @@ export default function StageOneTriage({
                 }
               }}
               placeholder="Paste number e.g. +91 98000 44120"
-              className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
+              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             />
             {hasNumber && (
               <span
@@ -156,7 +156,7 @@ export default function StageOneTriage({
             value={messageText}
             onChange={(e) => setMessageText(e.target.value)}
             placeholder="Paste the WhatsApp/SMS message here (e.g., 'Hi Mom, my phone broke, messaging from a friend's number, need ₹20,000 urgently...')"
-            className={`w-full rounded-xl border border-slate-300 p-3.5 text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none ${
+            className={`w-full rounded-xl border border-slate-300 bg-white p-3.5 text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white ${
               seniorMode ? 'text-base' : 'text-sm'
             }`}
           />

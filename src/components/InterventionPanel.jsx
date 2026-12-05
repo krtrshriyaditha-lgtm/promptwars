@@ -138,21 +138,21 @@ export default function InterventionPanel({
 
   if (isEmpty) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
             <ShieldCheck className="h-6 w-6" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               How KinShield Protects You in the Moment
             </h2>
-            <p className="mt-1 text-sm leading-relaxed text-slate-600">
+            <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               AI voice clones can sound <strong>exactly</strong> like your son,
               daughter, or relative. They work by making you panic so you send
               money before checking.
             </p>
-            <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
+            <ul className="mt-4 space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
               <li className="flex items-start gap-2">
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-800">
                   1
@@ -539,14 +539,14 @@ export default function InterventionPanel({
 
       {/* Highlighted Transcript & Spotted Tactics */}
       {analysis.signals.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Why KinShield Flagged This ({analysis.signals.length}{' '}
             {analysis.signals.length === 1 ? 'Hook' : 'Hooks'} Found)
           </h3>
 
           {transcript.trim() && (
-            <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-800">
+            <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
               {highlightText(transcript, analysis.matchedPhrases)}
             </div>
           )}
@@ -555,10 +555,10 @@ export default function InterventionPanel({
             {analysis.signals.map((sig) => (
               <div
                 key={sig.id}
-                className="rounded-xl border border-slate-200 p-3.5"
+                className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-700"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-900">
+                  <span className="font-bold text-slate-900 dark:text-white">
                     {sig.category}
                   </span>
                   <span
