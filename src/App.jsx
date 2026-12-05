@@ -283,6 +283,12 @@ export default function App() {
     if (!selectedContactId) setSelectedContactId(newContact.id);
   };
 
+  const handleUpdateContactVoice = (contactId, voiceSample) => {
+    setContacts((prev) =>
+      prev.map((c) => (c.id === contactId ? { ...c, voiceSample } : c))
+    );
+  };
+
   const handleImportContacts = (imported) => {
     setContacts((prev) => {
       const existingPhones = new Set(
@@ -460,6 +466,7 @@ export default function App() {
             contacts={contacts}
             onAddContact={handleAddContact}
             onImportContacts={handleImportContacts}
+            onUpdateContactVoice={handleUpdateContactVoice}
             onDeleteContact={handleDeleteContact}
           />
         ) : activeTab === 'stage1' ? (

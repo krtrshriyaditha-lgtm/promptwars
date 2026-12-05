@@ -386,6 +386,29 @@ export default function InterventionPanel({
                           Backup question: {selectedContact.backupQuestion}
                         </p>
                       )}
+                      {selectedContact.voiceSample?.dataUrl && (
+                        <div className="mt-2.5 rounded-lg border border-indigo-200 bg-white/80 p-2.5">
+                          <p className="text-xs font-bold text-indigo-950">
+                            Compare with {selectedContact.name}&apos;s Real Voice:
+                          </p>
+                          <audio
+                            controls
+                            src={selectedContact.voiceSample.dataUrl}
+                            className="mt-1.5 h-8 w-full"
+                          />
+                          {audioReport &&
+                            selectedContact.voiceSample.loudnessVariation != null && (
+                              <p className="mt-1 text-[11px] font-medium text-indigo-900">
+                                Real baseline variance:{' '}
+                                <strong>
+                                  {selectedContact.voiceSample.loudnessVariation}
+                                </strong>{' '}
+                                vs. suspicious clip:{' '}
+                                <strong>{audioReport.loudnessVariation}</strong>
+                              </p>
+                            )}
+                        </div>
+                      )}
                       {selectedContact.phone && (
                         <a
                           href={`tel:${selectedContact.phone.replace(/\s+/g, '')}`}

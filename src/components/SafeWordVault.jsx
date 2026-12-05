@@ -11,17 +11,25 @@ import {
   Contact,
   Upload,
   Lock,
+  Mic,
+  Square,
+  Volume2,
 } from 'lucide-react';
 import {
   isContactPickerSupported,
   pickPhoneContacts,
   parseVcfContacts,
 } from '../utils/contactHelper';
+import {
+  isMediaRecorderSupported,
+  buildVoiceSampleFromBlob,
+} from '../utils/voiceRecorder';
 
 export default function SafeWordVault({
   contacts,
   onAddContact,
   onImportContacts,
+  onUpdateContactVoice,
   onDeleteContact,
 }) {
   const [name, setName] = useState('');
@@ -31,7 +39,66 @@ export default function SafeWordVault({
   const [backupQuestion, setBackupQuestion] = useState('');
   const [copiedCard, setCopiedCard] = useState(false);
   const [importStatus, setImportStatus] = useState('');
+  const [recordingContactId, setRecordingContactId] = useState(null);
+  const [voiceError, setVoiceError] = useState('');
   const vcfInputRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const voiceUploadRefs = useRef({});
+
+  const startRecordingForContact = async (contactId) => {
+    setVoiceError('');
+    if (!isMediaRecorderSupported()) {
+      setVoiceError(
+        'Microphone recording is not supported in this browser. You can upload an existing voice clip instead.'
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        const sample = await buildVoiceSampleFromBlob(blob, 'family-voice.webm');
+        onUpdateContactVoice?.(contactId, sample);
+        setRecordingContactId(null);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingContactId(contactId);
+      // Auto-stop after 12 seconds so encrypted storage stays compact
+      setTimeout(() => {
+        if (recorder.state === 'recording') {
+          recorder.stop();
+        }
+      }, 12000);
+    } catch {
+      setVoiceError('Microphone permission denied or unavailable.');
+      setRecordingContactId(null);
+    }
+  };
+
+  const stopRecordingForContact = () => {
+    if (mediaRecorderRef.current?.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handleUploadContactVoice = async (contactId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setVoiceError('');
+    try {
+      const sample = await buildVoiceSampleFromBlob(file, file.name);
+      onUpdateContactVoice?.(contactId, sample);
+    } catch {
+      setVoiceError('Could not process that voice file.');
+    }
+  };
 
   const handlePhoneContactImport = async () => {
     setImportStatus('');
@@ -235,7 +302,14 @@ export default function SafeWordVault({
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
             Saved Family Members ({contacts.length})
           </h3>
-          {contacts.map((c) => (
+          {voiceError && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+              {voiceError}
+            </p>
+          )}
+          {contacts.map((c) => {
+            const isRecordingThis = recordingContactId === c.id;
+            return (
             <div
               key={c.id}
               className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
@@ -275,12 +349,82 @@ export default function SafeWordVault({
                 </strong>
               </div>
               {c.backupQuestion && (
-                <p className="mt-2 text-xs text-slate-600">
+                <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
                   <strong>Backup Question:</strong> {c.backupQuestion}
                 </p>
               )}
+
+              {/* Real Voice Sample Recording / Upload */}
+              <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+                    <Volume2 className="h-3.5 w-3.5 text-sky-600" />
+                    Real Voice Reference
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isRecordingThis ? (
+                      <button
+                        type="button"
+                        onClick={stopRecordingForContact}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white animate-gentle-pulse"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                        Stop Recording
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => startRecordingForContact(c.id)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 dark:bg-sky-700 dark:hover:bg-sky-600"
+                      >
+                        <Mic className="h-3 w-3 text-amber-400" />
+                        {c.voiceSample ? 'Re-record' : 'Record Voice'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => voiceUploadRefs.current[c.id]?.click()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <Upload className="h-3 w-3" />
+                      Upload Clip
+                    </button>
+                    <input
+                      ref={(el) => {
+                        voiceUploadRefs.current[c.id] = el;
+                      }}
+                      type="file"
+                      accept="audio/*"
+                      onChange={(e) => handleUploadContactVoice(c.id, e)}
+                      className="hidden"
+                    />
+                  </div>
+                </div>
+                {c.voiceSample?.dataUrl ? (
+                  <div className="mt-2 space-y-1">
+                    <audio
+                      controls
+                      src={c.voiceSample.dataUrl}
+                      className="h-8 w-full"
+                    />
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                      Encrypted voice baseline saved
+                      {c.voiceSample.durationSeconds
+                        ? ` (${c.voiceSample.durationSeconds}s • Variance: ${c.voiceSample.loudnessVariation})`
+                        : ''}
+                      .
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    Record 5–10s of {c.name}&apos;s real voice so you can
+                    compare during a suspicious call.
+                  </p>
+                )}
+              </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Add New Safe-Word */}
