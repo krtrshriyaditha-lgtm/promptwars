@@ -1,0 +1,481 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  Shield,
+  Mic,
+  MicOff,
+  Upload,
+  KeyRound,
+  Settings,
+  RotateCcw,
+  Type,
+  Sparkles,
+} from 'lucide-react';
+import { analyzeTranscript, analyzeWithGemini } from './utils/scamAnalyzer';
+import { analyzeAudioFile } from './utils/audioAnalyzer';
+import { SCAM_SCENARIOS, DEFAULT_TRUSTED_CONTACTS } from './data/scenarios';
+import InterventionPanel from './components/InterventionPanel';
+import SafeWordVault from './components/SafeWordVault';
+import SettingsModal from './components/SettingsModal';
+
+const STORAGE_CONTACTS_KEY = 'kinshield_contacts_v1';
+const STORAGE_API_KEY = 'kinshield_gemini_key';
+const STORAGE_SENIOR_KEY = 'kinshield_senior_mode';
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('check'); // 'check' | 'vault'
+  const [transcript, setTranscript] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [speechError, setSpeechError] = useState('');
+  const [audioReport, setAudioReport] = useState(null);
+  const [audioError, setAudioError] = useState('');
+
+  const [contacts, setContacts] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_CONTACTS_KEY);
+      return saved ? JSON.parse(saved) : DEFAULT_TRUSTED_CONTACTS;
+    } catch {
+      return DEFAULT_TRUSTED_CONTACTS;
+    }
+  });
+  const [selectedContactId, setSelectedContactId] = useState(
+    () => contacts[0]?.id || ''
+  );
+
+  const [apiKey, setApiKey] = useState(
+    () => localStorage.getItem(STORAGE_API_KEY) || ''
+  );
+  const [seniorMode, setSeniorMode] = useState(
+    () => localStorage.getItem(STORAGE_SENIOR_KEY) === 'true'
+  );
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [geminiResult, setGeminiResult] = useState(null);
+  const [geminiLoading, setGeminiLoading] = useState(false);
+  const [geminiError, setGeminiError] = useState('');
+
+  const recognitionRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_CONTACTS_KEY, JSON.stringify(contacts));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [contacts]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_SENIOR_KEY, String(seniorMode));
+  }, [seniorMode]);
+
+  const analysis = useMemo(
+    () => analyzeTranscript(transcript, audioReport),
+    [transcript, audioReport]
+  );
+
+  const runGeminiCheck = async (textToAnalyze) => {
+    if (!apiKey || !textToAnalyze.trim()) return;
+    setGeminiLoading(true);
+    setGeminiError('');
+    try {
+      const result = await analyzeWithGemini(textToAnalyze, apiKey);
+      setGeminiResult(result);
+    } catch (err) {
+      setGeminiError(err.message || 'Request failed');
+    } finally {
+      setGeminiLoading(false);
+    }
+  };
+
+  const toggleLiveListen = () => {
+    setSpeechError('');
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setSpeechError(
+        'Live microphone listening is not supported in this browser. You can upload an audio clip or paste what the caller said below.'
+      );
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-IN';
+
+    let finalTranscript = transcript ? `${transcript.trim()} ` : '';
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalTranscript += `${piece} `;
+        } else {
+          interim += piece;
+        }
+      }
+      setTranscript(`${finalTranscript}${interim}`.trim());
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error !== 'aborted') {
+        setSpeechError(
+          `Microphone error (${event.error}). Check mic permissions or paste the message below.`
+        );
+      }
+      setIsListening(false);
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+    setIsListening(true);
+  };
+
+  const handleAudioUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAudioError('');
+    try {
+      const report = await analyzeAudioFile(file);
+      setAudioReport(report);
+    } catch (err) {
+      setAudioError(
+        err.message || 'Could not decode this audio file. Try MP3, WAV, or M4A.'
+      );
+    }
+  };
+
+  const handleSelectScenario = (scenario) => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+    }
+    setAudioReport(null);
+    setAudioError('');
+    setGeminiResult(null);
+    setTranscript(scenario.transcript);
+    if (apiKey) {
+      runGeminiCheck(scenario.transcript);
+    }
+  };
+
+  const handleClear = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+    }
+    setTranscript('');
+    setAudioReport(null);
+    setAudioError('');
+    setSpeechError('');
+    setGeminiResult(null);
+    setGeminiError('');
+  };
+
+  const handleAddContact = (newContact) => {
+    setContacts((prev) => [...prev, newContact]);
+    if (!selectedContactId) setSelectedContactId(newContact.id);
+  };
+
+  const handleDeleteContact = (id) => {
+    setContacts((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const handleSaveApiKey = (newKey) => {
+    setApiKey(newKey);
+    if (newKey) {
+      localStorage.setItem(STORAGE_API_KEY, newKey);
+    } else {
+      localStorage.removeItem(STORAGE_API_KEY);
+      setGeminiResult(null);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f6f8fb] text-slate-900">
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-xs">
+              <Shield className="h-6 w-6" />
+            </div>
+            <div>
+              <h1 className="text-lg font-extrabold leading-tight tracking-tight text-slate-900">
+                KinShield
+              </h1>
+              <p className="text-xs font-medium text-slate-500">
+                Cloned Voice &amp; Family Emergency Scam Shield
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <nav className="flex rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('check')}
+                className={`rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+                  activeTab === 'check'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Check a Call
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('vault')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+                  activeTab === 'vault'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Safe-Word Vault
+              </button>
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => setSeniorMode((s) => !s)}
+              title="Toggle Large Text for Elderly Parents"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                seniorMode
+                  ? 'border-sky-600 bg-sky-50 text-sky-900'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Type className="h-3.5 w-3.5" />
+              {seniorMode ? 'Large Text: ON' : 'Large Text'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open Settings"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              {apiKey ? 'Gemini Connected' : 'Settings'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        {activeTab === 'vault' ? (
+          <SafeWordVault
+            contacts={contacts}
+            onAddContact={handleAddContact}
+            onDeleteContact={handleDeleteContact}
+          />
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Left Column: Calm In-the-Moment Input */}
+            <section className="space-y-5 lg:col-span-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                      Stage 02: Stop &ldquo;The Hook&rdquo;
+                    </span>
+                    <h2
+                      className={`mt-2 font-extrabold tracking-tight text-slate-900 ${
+                        seniorMode ? 'text-2xl' : 'text-xl'
+                      }`}
+                    >
+                      Getting a scary emergency call?
+                    </h2>
+                    <p
+                      className={`mt-1 text-slate-600 ${
+                        seniorMode ? 'text-base' : 'text-sm'
+                      }`}
+                    >
+                      Put it on speaker and listen live, upload a voice note, or
+                      paste what they said.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Primary Live Listen + Audio Upload Actions */}
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={toggleLiveListen}
+                    className={`flex items-center justify-center gap-2.5 rounded-xl px-4 py-3.5 font-bold shadow-xs transition ${
+                      seniorMode ? 'text-base' : 'text-sm'
+                    } ${
+                      isListening
+                        ? 'animate-gentle-pulse bg-rose-600 text-white hover:bg-rose-700'
+                        : 'bg-slate-900 text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {isListening ? (
+                      <>
+                        <MicOff className="h-5 w-5" />
+                        Stop Listening
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="h-5 w-5 text-amber-400" />
+                        Listen to Call Live
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3.5 font-bold text-slate-800 transition hover:bg-slate-50 ${
+                      seniorMode ? 'text-base' : 'text-sm'
+                    }`}
+                  >
+                    <Upload className="h-5 w-5 text-sky-700" />
+                    Upload Voice Note
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    onChange={handleAudioUpload}
+                    className="hidden"
+                  />
+                </div>
+
+                {speechError && (
+                  <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                    {speechError}
+                  </p>
+                )}
+                {audioError && (
+                  <p className="mt-3 rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-900">
+                    {audioError}
+                  </p>
+                )}
+
+                {/* Transcript Textarea */}
+                <div className="mt-4">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="caller-transcript"
+                      className="text-xs font-bold uppercase tracking-wider text-slate-500"
+                    >
+                      What the caller is saying
+                    </label>
+                    {(transcript || audioReport) && (
+                      <button
+                        type="button"
+                        onClick={handleClear}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    id="caller-transcript"
+                    rows={seniorMode ? 6 : 5}
+                    value={transcript}
+                    onChange={(e) => {
+                      setTranscript(e.target.value);
+                      setGeminiResult(null);
+                    }}
+                    placeholder="Example: 'Mom, I had an accident! Don't tell Dad, send ₹30,000 via UPI right now!'"
+                    className={`mt-1.5 w-full rounded-xl border border-slate-300 p-3.5 leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none ${
+                      seniorMode ? 'text-lg' : 'text-sm'
+                    }`}
+                  />
+
+                  {apiKey && transcript.trim() && (
+                    <button
+                      type="button"
+                      disabled={geminiLoading}
+                      onClick={() => runGeminiCheck(transcript)}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-violet-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-violet-800 disabled:opacity-60"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {geminiLoading
+                        ? 'Running Gemini Check...'
+                        : 'Run Gemini Deep Context Check'}
+                    </button>
+                  )}
+                </div>
+
+                {/* 1-Click Test Scenarios */}
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Try a Realistic Scam Scenario (1-Click Test)
+                  </p>
+                  <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {SCAM_SCENARIOS.map((sc) => (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => handleSelectScenario(sc)}
+                        className="flex flex-col items-start rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-left transition hover:border-slate-300 hover:bg-slate-100"
+                      >
+                        <span className="text-xs font-bold text-slate-900">
+                          {sc.label}
+                        </span>
+                        <span
+                          className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            sc.badge === 'Safe Example'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {sc.badge}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Right Column: Live Risk Verdict & Calm Intervention */}
+            <section className="lg:col-span-6">
+              <InterventionPanel
+                analysis={analysis}
+                transcript={transcript}
+                audioReport={audioReport}
+                geminiResult={geminiResult}
+                geminiLoading={geminiLoading}
+                geminiError={geminiError}
+                contacts={contacts}
+                selectedContactId={selectedContactId}
+                onSelectContact={setSelectedContactId}
+                seniorMode={seniorMode}
+              />
+            </section>
+          </div>
+        )}
+      </main>
+
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        apiKey={apiKey}
+        onSaveApiKey={handleSaveApiKey}
+        seniorMode={seniorMode}
+        onToggleSeniorMode={() => setSeniorMode((s) => !s)}
+      />
+    </div>
+  );
+}
